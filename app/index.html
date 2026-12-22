@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PaidNudge App — Your invoices</title>
-<meta name="description" content="PaidNudge chase assistant: track unpaid invoices, follow the polite five-step chase plan, and send the right reminder in one click. Data stays in your browser.">
+<title>PoliteAsk App — Your invoices</title>
+<meta name="description" content="PoliteAsk chase assistant: track unpaid invoices, follow the polite five-step chase plan, and send the right reminder in one click. Data stays in your browser.">
 <link rel="stylesheet" href="../style.css">
 <link rel="manifest" href="../manifest.json">
 <link rel="icon" href="../icons/icon-192.png" type="image/png">
@@ -15,11 +15,11 @@
 
 <header class="site">
   <div class="wrap">
-    <a class="logo" href="../"><img src="../icons/icon-192.png" alt="">Paid<em>Nudge</em></a>
+    <a class="logo" href="../"><img src="../icons/icon-192.png" alt="">Polite<em>Ask</em></a>
     <nav class="main">
       <a href="../#templates">Templates</a>
       <a href="../privacy.html">Privacy</a>
-      <a class="btn small secondary" href="../">About PaidNudge</a>
+      <a class="btn small secondary" href="../">About PoliteAsk</a>
     </nav>
   </div>
 </header>
@@ -114,7 +114,7 @@
 
 <footer class="site">
   <div class="wrap">
-    <span>PaidNudge — your data never leaves this browser.</span>
+    <span>PoliteAsk — your data never leaves this browser.</span>
     <span class="spacer"></span>
     <button class="btn ghost small" id="refreshApp" type="button">Check for updates &amp; refresh</button>
     <a href="../privacy.html">Privacy</a>
@@ -454,7 +454,7 @@ function render() {
   if (!invoices.length) {
     main.innerHTML =
       '<div class="empty"><h3>No invoices yet — and no fake ones, either</h3>' +
-      "<p>PaidNudge starts empty on purpose. Add the first invoice a client hasn't paid, and it will build the chase plan, write the emails, and tell you each day what needs a nudge.</p>" +
+      "<p>PoliteAsk starts empty on purpose. Add the first invoice a client hasn't paid, and it will build the chase plan, write the emails, and tell you each day what needs a nudge.</p>" +
       '<button class="btn" id="emptyAdd" type="button">Add your first invoice</button> ' +
       '<label class="btn secondary" for="csvFile" style="cursor:pointer">Import a CSV instead</label></div>';
     var b = document.getElementById("emptyAdd");

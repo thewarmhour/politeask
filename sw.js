@@ -1,4 +1,4 @@
-/* PaidNudge — service worker. Offline cache for the app shell.
+/* PoliteAsk — service worker. Offline cache for the app shell.
    Documents are network-first so updates show on the next open;
    static assets are stale-while-revalidate. */
 const CACHE = "paidnudge-v1";
