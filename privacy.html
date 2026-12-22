@@ -3,12 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy — PoliteAsk</title>
-<meta name="description" content="PoliteAsk privacy policy: local-first by design. Your invoice data stays in your browser and is never uploaded, sold, or tracked.">
+<title>Privacy Policy — PoliteAsk</title>
+<meta name="description" content="PoliteAsk privacy policy. Free local mode keeps your data in your browser. Cloud mode stores your invoices in your account so PoliteAsk can send reminders from your own Gmail — send-only permission, never inbox access. No payment data is ever held.">
+<link rel="canonical" href="https://thewarmhour.github.io/politeask/privacy.html">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="theme-color" content="#2f5dff">
+<meta property="og:title" content="Privacy Policy — PoliteAsk">
+<meta property="og:description" content="How PoliteAsk handles your data in local mode and cloud mode, and what its Gmail send-only permission does and does not allow.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://thewarmhour.github.io/politeask/privacy.html">
 </head>
 <body>
 
@@ -28,34 +33,57 @@
   <p><em>Last updated: 22 December 2026</em></p>
 
   <h2>The short version</h2>
-  <p>PoliteAsk is <strong>local-first</strong>. The invoices, client names, email addresses, amounts and notes you enter are stored <strong>only in your own browser</strong> (in local storage on your device). They are never uploaded to a server, because PoliteAsk does not operate a server that receives them. We cannot see your data, sell it, or share it — we simply never receive it.</p>
+  <p>PoliteAsk is an automated invoice-chasing tool for freelancers and micro-agencies. It has two modes. In <strong>local mode</strong> (free, no account), your data never leaves your browser. In <strong>cloud mode</strong> (signed in), your invoices are stored in your account so PoliteAsk can sync them and — with Pro — send reminders automatically from your own Gmail. We never sell personal data, we never hold payment-card or bank data, and PoliteAsk's Gmail permission is <strong>send-only</strong>: it cannot read your inbox.</p>
 
-  <h2>What is stored, and where</h2>
+  <h2>Local mode: what is stored, and where</h2>
   <ul>
-    <li><strong>Your invoice data</strong> — client names, client email addresses, amounts, currencies, due dates, payment links, notes, tone and pause settings, and which reminder steps you have marked as sent. Stored in your browser's local storage on your device.</li>
-    <li><strong>Your sign-off name</strong> — the name or business name you optionally enter so reminder emails can be signed. Also stored only in your browser.</li>
+    <li><strong>Your invoice data</strong> — client names, client email addresses, amounts, currencies, due dates, payment links, notes, tone and pause settings, and which reminder steps you have marked as sent. Stored only in your browser's local storage, on your device.</li>
+    <li><strong>Your sign-off name</strong> — the name you optionally enter so reminder emails can be signed. Also stored only in your browser.</li>
     <li><strong>A service worker cache</strong> — the app's own pages and icons, cached on your device so the app works offline. It contains no personal data.</li>
+  </ul>
+  <p>In local mode PoliteAsk operates no server that receives this data. We cannot see it, sell it, or share it — we simply never receive it.</p>
+
+  <h2>Cloud mode: what we store</h2>
+  <p>If you create an account, we store the following in our database (hosted by Supabase), protected by per-user row-level security so only your account can access your rows:</p>
+  <ul>
+    <li><strong>Account data</strong> — your email address and a securely hashed password (or your Google identity if you sign in with Google), your sign-off name, and your default tone.</li>
+    <li><strong>Your invoicing data</strong> — clients (names, email addresses, tone, pause state), invoices (amounts, currencies, due dates, payment links, notes, status), and the chase steps with their scheduled dates and send status.</li>
+    <li><strong>Subscription data</strong> — your billing provider, plan, subscription status, and your license key for PoliteAsk itself, so we can verify your subscription. Payments are processed by Gumroad; <strong>we never see or store your card or bank details</strong>.</li>
+    <li><strong>Gmail connection data</strong> (only if you connect Gmail) — your Gmail address and the OAuth tokens that let PoliteAsk send mail on your behalf. Tokens are stored server-side only, in a table that is never exposed to browsers, and are used for one purpose: sending your reminder emails.</li>
+  </ul>
+
+  <h2>The Gmail permission, precisely</h2>
+  <ul>
+    <li>PoliteAsk requests Google's <strong>gmail.send</strong> scope only — permission to send email from your Gmail account. It does not request, and cannot use, permission to read, search, download, or delete your mail.</li>
+    <li>Reminder emails are sent to the client email addresses on invoices you created, using the templates and schedule you set up. Nothing else is ever sent.</li>
+    <li>You can disconnect Gmail at any time inside the app. Disconnecting revokes the token at Google and deletes our stored copy. Pending reminders then simply wait until you reconnect or send them by hand.</li>
+    <li>PoliteAsk's use of information received from Google APIs adheres to the Google API Services User Data Policy, including its Limited Use requirements.</li>
   </ul>
 
   <h2>What we do not do</h2>
   <ul>
-    <li>No accounts and no sign-up in this version, so we hold no user database.</li>
-    <li>No analytics, advertising, or tracking cookies on this site.</li>
-    <li>No sale or sharing of personal data — there is nothing for us to sell or share.</li>
-    <li>PoliteAsk never sends email on your behalf. Reminder emails open in <strong>your own email app</strong>, from your own email account, and only when you press send.</li>
+    <li>No sale or sharing of personal data with third parties for their own purposes.</li>
+    <li>No advertising or cross-site tracking on this site, and no analytics cookies.</li>
+    <li>No access to your clients' data beyond what you enter to run your reminders.</li>
+    <li>No payment processing by us: payments for your invoices go through your own payment links, directly between you and your client.</li>
+  </ul>
+
+  <h2>Service providers</h2>
+  <ul>
+    <li><strong>Supabase</strong> — database, authentication, and server functions for cloud mode.</li>
+    <li><strong>Google</strong> — optional sign-in, and Gmail sending when you connect Gmail.</li>
+    <li><strong>Gumroad</strong> — subscription billing for PoliteAsk Pro. Gumroad is the merchant of record and processes your payment under its own privacy policy.</li>
+    <li><strong>GitHub Pages</strong> — static hosting for this website. Like any web host, GitHub may process standard technical logs (such as IP addresses) when delivering pages; those logs never contain your invoice data.</li>
   </ul>
 
   <h2>Deleting your data</h2>
-  <p>Because your data lives in your browser, you control it completely. Delete individual invoices inside the app at any time, or clear the site data for this website in your browser settings to erase everything at once. If you use the app on a different browser or device, that copy starts empty — nothing syncs.</p>
+  <p><strong>Local mode:</strong> delete individual invoices in the app, or clear this site's data in your browser settings to erase everything. <strong>Cloud mode:</strong> delete invoices and clients in the app at any time, and use "Delete my account" in the app to remove your account and all associated cloud data from our servers, including your stored Gmail tokens. Deleting your PoliteAsk account does not cancel a Gumroad subscription — cancel that at Gumroad as well if you no longer want to be billed.</p>
 
   <h2>Backups</h2>
-  <p>Since data is stored only on your device, it can be lost if you clear your browser data or lose the device. If your invoice list matters to you, keep your original spreadsheet or records as your backup.</p>
-
-  <h2>Hosting</h2>
-  <p>This website is served as static files by GitHub Pages. Like any web host, GitHub may process standard technical logs (such as IP addresses) when delivering pages; see GitHub's privacy statement for details. Those logs never contain your invoice data, which never leaves your browser.</p>
+  <p>Local-mode data lives only on your device and can be lost if you clear browser data or lose the device; keep your original spreadsheet or records as your backup. Cloud-mode data is stored in your account and syncs across devices.</p>
 
   <h2>Changes to this policy</h2>
-  <p>If a future version of PoliteAsk adds accounts or cloud features, this policy will be updated before those features launch, and the change will be described here plainly.</p>
+  <p>If this policy changes, the new version will be published on this page with its date, and material changes affecting cloud mode will be described plainly here.</p>
 
   <h2>Contact</h2>
   <p>Questions about privacy: <a href="mailto:nwiffofficial@gmail.com">nwiffofficial@gmail.com</a></p>
@@ -63,7 +91,7 @@
 
 <footer class="site">
   <div class="wrap">
-    <span>PoliteAsk — polite invoice chasing for freelancers.</span>
+    <span>PoliteAsk — automated invoice chasing for freelancers.</span>
     <span class="spacer"></span>
     <a href="./">Home</a>
     <a href="app/">App</a>

@@ -1,0 +1,53 @@
+# PoliteAsk — Supabase project config (used by the Supabase CLI).
+project_id = "politeask"
+
+[api]
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+site_url = "https://thewarmhour.github.io/politeask"
+additional_redirect_urls = [
+  "https://thewarmhour.github.io/politeask/app/",
+  "http://localhost:8000/app/",
+  "http://localhost:8000/"
+]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+enable_confirmations = false
+
+# Edge Functions.
+# verify_jwt stays ON for user-called functions (the platform checks the
+# caller's Supabase JWT before our code runs). It is OFF only where the
+# caller cannot present a Supabase JWT:
+#   gmail-callback  — Google redirects the browser here with ?code&state
+#   chase-scheduler — pg_cron calls it; protected by the x-cron-secret header
+[functions.gmail-connect]
+verify_jwt = true
+
+[functions.gmail-callback]
+verify_jwt = false
+
+[functions.gmail-disconnect]
+verify_jwt = true
+
+[functions.verify-license]
+verify_jwt = true
+
+[functions.chase-run]
+verify_jwt = true
+
+[functions.chase-scheduler]
+verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = true

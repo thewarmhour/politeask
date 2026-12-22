@@ -1,16 +1,25 @@
 /* PoliteAsk — service worker. Offline cache for the app shell.
-   Documents are network-first so updates show on the next open;
-   static assets are stale-while-revalidate. */
-const CACHE = "paidnudge-v1";
+   Documents and js/config.js are network-first so updates and config
+   changes show on the next open; other static assets are
+   stale-while-revalidate. Cross-origin requests (Supabase, CDNs) are
+   never intercepted. */
+const CACHE = "politeask-v2";
 const SHELL = [
   "./",
   "index.html",
   "app/",
   "app/index.html",
+  "app/app.js",
+  "compare.html",
   "privacy.html",
   "terms.html",
   "style.css",
   "manifest.json",
+  "js/config.js",
+  "js/utils.js",
+  "js/templates.js",
+  "js/chase-logic.js",
+  "js/cloud.js",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",
@@ -37,9 +46,10 @@ self.addEventListener("fetch", (e) => {
   const isDoc =
     e.request.mode === "navigate" ||
     url.pathname.endsWith(".html") ||
-    url.pathname.endsWith("/");
+    url.pathname.endsWith("/") ||
+    url.pathname.endsWith("/js/config.js");
   if (isDoc) {
-    // Network first for documents, cache fallback when offline.
+    // Network first, cache fallback when offline.
     e.respondWith(
       fetch(e.request)
         .then((res) => {

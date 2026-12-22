@@ -4,7 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PoliteAsk App — Your invoices</title>
-<meta name="description" content="PoliteAsk chase assistant: track unpaid invoices, follow the polite five-step chase plan, and send the right reminder in one click. Data stays in your browser.">
+<meta name="description" content="PoliteAsk: track unpaid invoices and let the polite five-step chase plan run itself — sent from your own Gmail. Free local mode included, no account needed.">
+<link rel="canonical" href="https://thewarmhour.github.io/politeask/app/">
+<meta property="og:title" content="PoliteAsk App — Your invoices">
+<meta property="og:description" content="Add an unpaid invoice once; PoliteAsk chases it politely and stops when you are paid. Free local mode, or Pro with automatic sending from your Gmail.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://thewarmhour.github.io/politeask/app/">
 <link rel="stylesheet" href="../style.css">
 <link rel="manifest" href="../manifest.json">
 <link rel="icon" href="../icons/icon-192.png" type="image/png">
@@ -27,11 +32,41 @@
 <main class="wrap">
   <div class="app-head">
     <h1>Your invoices</h1>
-    <span class="badge">Free in beta</span>
+    <span class="badge" id="modeBadge">Free local mode</span>
     <span class="spacer"></span>
     <label class="btn secondary small" for="csvFile" style="cursor:pointer">Import CSV</label>
     <input type="file" id="csvFile" accept=".csv,text/csv" hidden>
     <button class="btn small" id="addBtn" type="button">+ Add invoice</button>
+  </div>
+
+  <div class="panel" id="accountPanel">
+    <div id="accountBar"></div>
+
+    <div id="authPanel" hidden>
+      <h2 id="authTitle">Sign in</h2>
+      <p class="hint">An account turns on cloud sync and — with Pro — automatic chasing from your own Gmail. The free local mode on this page keeps working either way.</p>
+      <form class="grid" id="authForm" novalidate>
+        <div class="field">
+          <label for="authEmail">Email</label>
+          <input type="email" id="authEmail" autocomplete="email" placeholder="you@yourstudio.com">
+        </div>
+        <div class="field">
+          <label for="authPassword">Password</label>
+          <input type="password" id="authPassword" autocomplete="current-password" placeholder="••••••••">
+        </div>
+      </form>
+      <div class="form-error" id="authError"></div>
+      <div class="form-actions">
+        <button class="btn" id="authSubmit" type="button">Sign in</button>
+        <button class="btn secondary" id="authGoogle" type="button">Continue with Google</button>
+        <button class="btn ghost" id="authToggle" type="button">New here? Create an account</button>
+      </div>
+    </div>
+
+    <div id="proPanel" hidden>
+      <h2>Pro &amp; automation</h2>
+      <div id="proBody"></div>
+    </div>
   </div>
 
   <div class="panel" id="settingsPanel">
@@ -41,7 +76,7 @@
         <input type="text" id="senderName" placeholder="e.g. Alex Rivera Design" autocomplete="name">
       </div>
       <button class="btn secondary small" id="saveSender" type="button">Save</button>
-      <span class="hint" style="margin:0">Everything on this page is stored only in this browser. <a href="../privacy.html">How that works</a>.</span>
+      <span class="hint" style="margin:0" id="storageHint">In local mode, everything on this page is stored only in this browser. <a href="../privacy.html">How that works</a>.</span>
     </div>
   </div>
 
@@ -97,6 +132,13 @@
           <option value="firm">Firm — polite but direct</option>
         </select>
       </div>
+      <div class="field" id="fAutoField" hidden>
+        <label for="fAuto">Automated chasing</label>
+        <label class="inline-control" style="margin-top:6px">
+          <span class="switch"><input type="checkbox" id="fAuto" checked><span class="track"></span></span>
+          Chase this invoice automatically (Pro)
+        </label>
+      </div>
     </form>
     <div class="form-error" id="formError"></div>
     <div class="form-actions">
@@ -114,7 +156,7 @@
 
 <footer class="site">
   <div class="wrap">
-    <span>PoliteAsk — your data never leaves this browser.</span>
+    <span id="footerNote">PoliteAsk — in local mode, your data never leaves this browser.</span>
     <span class="spacer"></span>
     <button class="btn ghost small" id="refreshApp" type="button">Check for updates &amp; refresh</button>
     <a href="../privacy.html">Privacy</a>
@@ -124,611 +166,7 @@
 
 <div class="toast" id="toast" role="status"></div>
 
-<script>
-"use strict";
-/* ============================== Data ============================== */
-var LS_INV = "paidnudge.invoices.v1";
-var LS_SET = "paidnudge.settings.v1";
-
-function loadInvoices() {
-  try { var v = JSON.parse(localStorage.getItem(LS_INV) || "[]"); return Array.isArray(v) ? v : []; }
-  catch (e) { return []; }
-}
-function saveInvoices(list) { localStorage.setItem(LS_INV, JSON.stringify(list)); }
-function loadSettings() {
-  try { return JSON.parse(localStorage.getItem(LS_SET) || "{}") || {}; } catch (e) { return {}; }
-}
-function saveSettings(s) { localStorage.setItem(LS_SET, JSON.stringify(s)); }
-
-var invoices = loadInvoices();
-var settings = loadSettings();
-var editingId = null;
-var openDetailId = null;
-
-/* ============================== Steps & templates ============================== */
-var STEPS = [
-  { offset: -3, label: "Friendly heads-up",   when: "3 days before the due date" },
-  { offset: 0,  label: "Due-date note",       when: "On the due date" },
-  { offset: 3,  label: "Gentle check-in",     when: "3 days after the due date" },
-  { offset: 7,  label: "One-week follow-up",  when: "7 days after the due date" },
-  { offset: 14, label: "Firm but polite",     when: "14 days after the due date" }
-];
-
-/* Tokens: {firstName} {inv} {Inv} {amount} {dueDate} {paymentLink} {sender}
-   The "Payment link: {paymentLink}" line is removed automatically when an
-   invoice has no payment link. */
-var TEMPLATES = {
-  soft: [
-    { subject: "A little heads-up about {inv}",
-      body: "Hi {firstName},\n\nNo rush at all — just a gentle heads-up that {inv} for {amount} comes due on {dueDate}.\n\nPayment link: {paymentLink}\n\nIf it's already sorted, thank you, and please ignore this. And if anything looks wrong, just tell me and I'll fix it straight away.\n\nWith thanks,\n{sender}" },
-    { subject: "{Inv} is due today — no rush, just flagging it",
-      body: "Hi {firstName},\n\nJust flagging that {inv} for {amount} is due today, {dueDate}. No pressure at all — I know these things sit in busy inboxes.\n\nPayment link: {paymentLink}\n\nIf it's already on its way, thank you so much.\n\nWarmly,\n{sender}" },
-    { subject: "A gentle check-in on {inv}",
-      body: "Hi {firstName},\n\nI hope all is well with you. I noticed {inv} for {amount} (due {dueDate}) hasn't come through yet — it may simply have slipped by, which happens to everyone.\n\nPayment link: {paymentLink}\n\nIf you've already paid, just ignore me. If the timing is tricky, I'm happy to talk — no awkwardness at all.\n\nWarm regards,\n{sender}" },
-    { subject: "Checking in again on {inv}",
-      body: "Hi {firstName},\n\nI hope you're doing okay. I'm checking in once more on {inv} for {amount}, which was due on {dueDate} — it's a week past due now, and I want to make sure it hasn't got lost.\n\nPayment link: {paymentLink}\n\nIf something has come up, please do tell me. I'd much rather find a plan together than let this hang over either of us.\n\nThank you,\n{sender}" },
-    { subject: "Can we settle {inv} this week?",
-      body: "Hi {firstName},\n\nI wanted to check in properly about {inv} for {amount}, due on {dueDate} and now two weeks past due. I haven't heard back, so I hope everything is alright at your end.\n\nIf you could pay this week, or let me know when to expect it, I'd really appreciate it.\n\nPayment link: {paymentLink}\n\nIf there's a problem of any kind, please tell me — I'm sure we can work it out. Getting this settled simply keeps everything between us easy.\n\nWith appreciation,\n{sender}" }
-  ],
-  standard: [
-    { subject: "A friendly heads-up: {inv} is due on {dueDate}",
-      body: "Hi {firstName},\n\nI hope you're well. This is just a friendly heads-up that {inv} for {amount} is due on {dueDate} — three days from now.\n\nPayment link: {paymentLink}\n\nIf you've already taken care of it, please ignore this note, and thank you. And if anything on the invoice looks off, just reply and I'll sort it out right away.\n\nThanks so much,\n{sender}" },
-    { subject: "{Inv} for {amount} is due today",
-      body: "Hi {firstName},\n\nA quick note to say that {inv} for {amount} is due today, {dueDate}.\n\nPayment link: {paymentLink}\n\nIf payment is already on its way, thank you — no need to reply. And if you have any questions about the invoice, I'm happy to help.\n\nBest,\n{sender}" },
-    { subject: "Just checking in on {inv}",
-      body: "Hi {firstName},\n\nI hope you're doing well. I'm just checking in on {inv} for {amount}, which was due on {dueDate}. It may well have crossed with this email, but I haven't seen it come through yet.\n\nPayment link: {paymentLink}\n\nIf you've already paid, thank you, and please disregard this. If there's an issue with the invoice, or the timing is difficult, just let me know and we can talk it through.\n\nWarm regards,\n{sender}" },
-    { subject: "Following up on {inv}, now a week overdue",
-      body: "Hi {firstName},\n\nI'm following up on {inv} for {amount}, due on {dueDate}. It's now a week past due, and I want to make sure it hasn't got lost somewhere along the way.\n\nPayment link: {paymentLink}\n\nIf you've paid already, could you let me know the date so I can match it up on my side? And if something is holding it up, I'd genuinely rather know — I'm sure we can find a way forward together.\n\nThank you for your attention to this,\n{sender}" },
-    { subject: "{Inv} is two weeks overdue — can we resolve it this week?",
-      body: "Hi {firstName},\n\nI need to flag {inv} for {amount}, which was due on {dueDate} and is now two weeks overdue. I haven't heard back on my previous notes, so I also want to check everything is okay at your end.\n\nPlease could you pay it this week, or let me know when I can expect payment?\n\nPayment link: {paymentLink}\n\nIf there's a problem — a dispute, a missing purchase order number, anything — please tell me now so we can resolve it. I'd much rather keep working together smoothly, and clearing this is the simplest way to do that.\n\nI appreciate your help in closing this out.\n\nRegards,\n{sender}" }
-  ],
-  firm: [
-    { subject: "Reminder: {inv} is due on {dueDate}",
-      body: "Hi {firstName},\n\nThis is a reminder that {inv} for {amount} is due on {dueDate}, in three days.\n\nPlease arrange payment by the due date.\n\nPayment link: {paymentLink}\n\nIf payment is already scheduled, thank you — no action needed. If you foresee any problem meeting the date, please tell me now rather than after it passes.\n\nRegards,\n{sender}" },
-    { subject: "Payment due today: {inv} for {amount}",
-      body: "Hi {firstName},\n\n{Inv} for {amount} is due today, {dueDate}, and I haven't received payment yet.\n\nPlease pay today.\n\nPayment link: {paymentLink}\n\nIf you have already sent payment, please disregard this and accept my thanks. Otherwise, I'd appreciate confirmation of when it will be made.\n\nRegards,\n{sender}" },
-    { subject: "{Inv} is now 3 days overdue",
-      body: "Hi {firstName},\n\n{Inv} for {amount} was due on {dueDate} and is now three days overdue. I have not received payment or heard from you.\n\nPlease pay today, or reply with the date payment will be made.\n\nPayment link: {paymentLink}\n\nIf you believe this invoice is incorrect, tell me specifically what is wrong so we can resolve it now.\n\nRegards,\n{sender}" },
-    { subject: "{Inv} is one week overdue — payment required",
-      body: "Hi {firstName},\n\n{Inv} for {amount}, due {dueDate}, is now one week overdue. My previous reminders have not resulted in payment.\n\nPlease settle it today.\n\nPayment link: {paymentLink}\n\nIf payment is genuinely not possible this week, I need a specific date from you. Vague delays make it hard to plan my own commitments.\n\nRegards,\n{sender}" },
-    { subject: "{Inv} is two weeks overdue — final reminder",
-      body: "Hi {firstName},\n\nThis is a final reminder about {inv} for {amount}, due on {dueDate} and now two weeks overdue, despite several previous notes.\n\nPlease pay in full this week.\n\nPayment link: {paymentLink}\n\nIf I don't receive payment or a firm payment date, I will need to pause any further work and consider the options available to me for recovering the amount, which I'd much rather avoid. If there is a genuine problem, this is the moment to tell me so we can agree a plan in writing.\n\nRegards,\n{sender}" }
-  ]
-};
-
-/* ============================== Helpers ============================== */
-function esc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-  });
-}
-function uid() { return "inv_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
-function parseDate(iso) { var p = String(iso).split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
-function todayStart() { var d = new Date(); d.setHours(0, 0, 0, 0); return d; }
-function addDays(date, n) { var d = new Date(date.getTime()); d.setDate(d.getDate() + n); return d; }
-function fmtDate(iso) {
-  return parseDate(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-}
-function fmtShort(date) {
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-function fmtMoney(amount, currency) {
-  var code = (currency || "USD").toUpperCase();
-  try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: code }).format(amount);
-  } catch (e) {
-    return code + " " + Number(amount).toFixed(2);
-  }
-}
-function stepDate(inv, i) { return addDays(parseDate(inv.dueDate), STEPS[i].offset); }
-function groupOf(inv) {
-  if (inv.status === "paid") return "paid";
-  var sent = inv.sent || {};
-  return Object.keys(sent).length > 0 ? "chasing" : "outstanding";
-}
-function daysOverdue(inv) {
-  return Math.floor((todayStart() - parseDate(inv.dueDate)) / 86400000);
-}
-function fillTemplate(inv, stepIdx) {
-  var tone = TEMPLATES[inv.tone] ? inv.tone : "standard";
-  var t = TEMPLATES[tone][stepIdx];
-  var ref = (inv.ref || "").trim();
-  var invLower = ref ? "invoice " + ref : "your invoice";
-  var invCap = ref ? "Invoice " + ref : "Your invoice";
-  var first = (inv.clientName || "").trim().split(/\s+/)[0] || "there";
-  function fill(s) {
-    s = s.split("{firstName}").join(first)
-         .split("{inv}").join(invLower)
-         .split("{Inv}").join(invCap)
-         .split("{amount}").join(fmtMoney(inv.amount, inv.currency))
-         .split("{dueDate}").join(fmtDate(inv.dueDate))
-         .split("{sender}").join(settings.senderName || "");
-    if (inv.paymentLink) {
-      s = s.split("{paymentLink}").join(inv.paymentLink);
-    } else {
-      s = s.replace(/\n\nPayment link: \{paymentLink\}/g, "").split("{paymentLink}").join("");
-    }
-    return s.replace(/[ \t]+\n/g, "\n").trim();
-  }
-  return { subject: fill(t.subject), body: fill(t.body) };
-}
-var toastTimer = null;
-function toast(msg) {
-  var el = document.getElementById("toast");
-  el.textContent = msg;
-  el.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(function () { el.classList.remove("show"); }, 3200);
-}
-function copyText(text, msg) {
-  function done() { toast(msg || "Copied to clipboard."); }
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(done, function () { fallback(); });
-  } else { fallback(); }
-  function fallback() {
-    var ta = document.createElement("textarea");
-    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand("copy"); done(); }
-    catch (e) { toast("Copy didn't work in this browser."); }
-    document.body.removeChild(ta);
-  }
-}
-
-/* ============================== Actions ============================== */
-function findInv(id) { return invoices.find(function (i) { return i.id === id; }); }
-function persist() { saveInvoices(invoices); render(); }
-
-function markSent(id, stepIdx, silent) {
-  var inv = findInv(id); if (!inv) return;
-  inv.sent = inv.sent || {};
-  inv.sent[stepIdx] = new Date().toISOString();
-  persist();
-  if (!silent) toast("Marked as sent. The sequence moves on to the next step.");
-}
-function unmarkSent(id, stepIdx) {
-  var inv = findInv(id); if (!inv) return;
-  if (inv.sent) delete inv.sent[stepIdx];
-  persist();
-}
-function sendStep(id, stepIdx) {
-  var inv = findInv(id); if (!inv) return;
-  if (!inv.clientEmail) { toast("This invoice has no client email — use Copy email instead."); return; }
-  var mail = fillTemplate(inv, stepIdx);
-  var href = "mailto:" + encodeURIComponent(inv.clientEmail) +
-    "?subject=" + encodeURIComponent(mail.subject) +
-    "&body=" + encodeURIComponent(mail.body);
-  markSent(id, stepIdx, true);
-  window.location.href = href;
-  toast("Opening your email app — the step is marked as sent. Undo it in the timeline if you change your mind.");
-}
-function copyStep(id, stepIdx) {
-  var inv = findInv(id); if (!inv) return;
-  var mail = fillTemplate(inv, stepIdx);
-  copyText("Subject: " + mail.subject + "\n\n" + mail.body, "Email copied — paste it wherever you like.");
-}
-function markPaid(id) {
-  var inv = findInv(id); if (!inv) return;
-  inv.status = "paid";
-  inv.paidDate = new Date().toISOString().slice(0, 10);
-  persist();
-  toast("Paid — chasing stopped for this invoice. Nice one.");
-}
-function reopenInvoice(id) {
-  var inv = findInv(id); if (!inv) return;
-  inv.status = "open"; inv.paidDate = null;
-  persist();
-}
-function deleteInvoice(id) {
-  var inv = findInv(id); if (!inv) return;
-  if (!window.confirm("Delete the invoice for " + inv.clientName + " (" + fmtMoney(inv.amount, inv.currency) + ")? This cannot be undone.")) return;
-  invoices = invoices.filter(function (i) { return i.id !== id; });
-  if (openDetailId === id) openDetailId = null;
-  persist();
-  toast("Invoice deleted.");
-}
-
-/* ============================== Rendering ============================== */
-function totalsByCurrency(list) {
-  var map = {};
-  list.forEach(function (inv) {
-    var c = (inv.currency || "USD").toUpperCase();
-    map[c] = (map[c] || 0) + Number(inv.amount || 0);
-  });
-  return map;
-}
-function totalsHtml(list) {
-  var map = totalsByCurrency(list);
-  var codes = Object.keys(map);
-  if (!codes.length) return '<div class="total">—</div>';
-  return codes.map(function (c) {
-    return '<div class="total">' + esc(fmtMoney(map[c], c)) + "</div>";
-  }).join("");
-}
-function chaseTodayItems() {
-  var today = todayStart();
-  var items = [];
-  invoices.forEach(function (inv) {
-    if (inv.status === "paid" || inv.paused) return;
-    var sent = inv.sent || {};
-    var latest = -1;
-    for (var i = 0; i < STEPS.length; i++) {
-      if (!sent[i] && stepDate(inv, i) <= today) latest = i;
-    }
-    if (latest >= 0) items.push({ inv: inv, step: latest, date: stepDate(inv, latest) });
-  });
-  items.sort(function (a, b) { return a.date - b.date; });
-  return items;
-}
-function timelineHtml(inv) {
-  var today = todayStart();
-  var sent = inv.sent || {};
-  var rows = STEPS.map(function (step, i) {
-    var d = stepDate(inv, i);
-    var isSent = !!sent[i];
-    var isDue = !isSent && d <= today && inv.status !== "paid";
-    var cls = isSent ? "done" : (isDue ? "due" : "");
-    var dot = isSent ? "✓" : String(i + 1);
-    var state;
-    if (inv.status === "paid") state = isSent ? "Sent " + fmtShort(new Date(sent[i])) : "Not needed — invoice paid";
-    else if (isSent) state = "Sent " + fmtShort(new Date(sent[i]));
-    else if (inv.paused) state = "Chasing paused for this client";
-    else if (isDue) state = stepDate(inv, i) < today ? "Due — overdue to send" : "Due today";
-    else state = "Scheduled";
-    var actions = "";
-    if (inv.status !== "paid" && !inv.paused) {
-      if (isSent) {
-        actions = '<button class="btn ghost small" data-act="unmark" data-id="' + inv.id + '" data-step="' + i + '">Undo</button>';
-      } else {
-        actions =
-          '<button class="btn small" data-act="send" data-id="' + inv.id + '" data-step="' + i + '"' + (inv.clientEmail ? "" : " disabled title=\"No client email on this invoice\"") + '>Send with my email app</button>' +
-          '<button class="btn secondary small" data-act="copy" data-id="' + inv.id + '" data-step="' + i + '">Copy email</button>' +
-          '<button class="btn ghost small" data-act="mark" data-id="' + inv.id + '" data-step="' + i + '">Mark sent</button>';
-      }
-    }
-    return '<li class="' + cls + '"><span class="dot">' + dot + '</span>' +
-      '<span class="t-main"><span class="t-title">' + esc(step.label) + '</span> ' +
-      '<span class="t-date">· ' + fmtShort(d) + " · " + esc(step.when) + " · " + esc(state) + "</span></span>" +
-      '<span class="t-actions">' + actions + "</span></li>";
-  }).join("");
-  return '<ul class="timeline">' + rows + "</ul>";
-}
-function detailHtml(inv) {
-  var paid = inv.status === "paid";
-  var od = daysOverdue(inv);
-  var dueNote = paid ? "" : (od > 0
-    ? ' · <span class="overdue">' + od + " day" + (od === 1 ? "" : "s") + " overdue</span>"
-    : (od === 0 ? " · Due today" : " · Due in " + (-od) + " days"));
-  var controls =
-    '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:10px 0 4px">' +
-    (paid ? "" :
-      '<label class="inline-control"><span class="switch"><input type="checkbox" data-act="pause" data-id="' + inv.id + '"' + (inv.paused ? " checked" : "") + '><span class="track"></span></span> Pause chasing this client</label>' +
-      '<label class="inline-control">Tone <select class="mini" data-act="tone" data-id="' + inv.id + '">' +
-        ["soft", "standard", "firm"].map(function (t) {
-          return '<option value="' + t + '"' + (inv.tone === t ? " selected" : "") + ">" + t[0].toUpperCase() + t.slice(1) + "</option>";
-        }).join("") +
-      "</select></label>") +
-    '<span style="flex:1"></span>' +
-    (paid
-      ? '<button class="btn secondary small" data-act="reopen" data-id="' + inv.id + '">Mark unpaid</button>'
-      : '<button class="btn small" data-act="paid" data-id="' + inv.id + '" style="background:var(--green)">Mark paid</button>') +
-    '<button class="btn secondary small" data-act="edit" data-id="' + inv.id + '">Edit</button>' +
-    '<button class="btn danger small" data-act="delete" data-id="' + inv.id + '">Delete</button>' +
-    "</div>";
-  var meta =
-    '<div style="font-size:14px;color:var(--ink-soft)">' +
-    (inv.clientEmail ? "Email: " + esc(inv.clientEmail) + " · " : "") +
-    "Due " + esc(fmtDate(inv.dueDate)) + dueNote +
-    (inv.paymentLink ? ' · <a href="' + esc(inv.paymentLink) + '" target="_blank" rel="noopener">Payment link</a>' : " · No payment link") +
-    (paid && inv.paidDate ? " · Paid " + esc(fmtDate(inv.paidDate)) : "") +
-    (inv.notes ? '<br>Notes: ' + esc(inv.notes) : "") +
-    "</div>";
-  return controls + meta + (paid ? "" : timelineHtml(inv));
-}
-function groupTable(list, groupName) {
-  if (!list.length) return "";
-  var rows = list.map(function (inv) {
-    var od = daysOverdue(inv);
-    var statusBadge;
-    if (inv.status === "paid") statusBadge = '<span class="badge">Paid</span>';
-    else if (inv.paused) statusBadge = '<span class="badge grey">Paused</span>';
-    else if (od > 0) statusBadge = '<span class="badge amber">' + od + "d overdue</span>";
-    else if (groupOf(inv) === "chasing") statusBadge = '<span class="badge blue">Chasing</span>';
-    else statusBadge = '<span class="badge grey">Outstanding</span>';
-    var main =
-      '<tr class="inv-row" data-act="toggle" data-id="' + inv.id + '"><td><strong>' + esc(inv.clientName) + "</strong>" +
-      (inv.ref ? ' <span style="color:var(--muted)">' + esc(inv.ref) + "</span>" : "") + "</td>" +
-      "<td>" + esc(fmtMoney(inv.amount, inv.currency)) + "</td>" +
-      "<td>" + esc(fmtShort(parseDate(inv.dueDate))) + "</td>" +
-      "<td>" + statusBadge + "</td></tr>";
-    var detail = openDetailId === inv.id
-      ? '<tr class="detail-row"><td colspan="4">' + detailHtml(inv) + "</td></tr>" : "";
-    return main + detail;
-  }).join("");
-  return '<div class="panel"><h2>' + groupName + ' <span style="color:var(--muted);font-size:15px">(' + list.length + ")</span></h2>" +
-    '<div style="overflow-x:auto"><table class="inv"><thead><tr><th>Client</th><th>Amount</th><th>Due</th><th>Status</th></tr></thead><tbody>' +
-    rows + "</tbody></table></div></div>";
-}
-function render() {
-  var main = document.getElementById("mainArea");
-  if (!invoices.length) {
-    main.innerHTML =
-      '<div class="empty"><h3>No invoices yet — and no fake ones, either</h3>' +
-      "<p>PoliteAsk starts empty on purpose. Add the first invoice a client hasn't paid, and it will build the chase plan, write the emails, and tell you each day what needs a nudge.</p>" +
-      '<button class="btn" id="emptyAdd" type="button">Add your first invoice</button> ' +
-      '<label class="btn secondary" for="csvFile" style="cursor:pointer">Import a CSV instead</label></div>';
-    var b = document.getElementById("emptyAdd");
-    if (b) b.addEventListener("click", openForm);
-    return;
-  }
-  var groups = { outstanding: [], chasing: [], paid: [] };
-  invoices.forEach(function (inv) { groups[groupOf(inv)].push(inv); });
-  var sortOpen = function (a, b) { return parseDate(a.dueDate) - parseDate(b.dueDate); };
-  groups.outstanding.sort(sortOpen); groups.chasing.sort(sortOpen);
-  groups.paid.sort(function (a, b) { return String(b.paidDate || "").localeCompare(String(a.paidDate || "")); });
-
-  var owedCount = groups.outstanding.length + groups.chasing.length;
-  var summary =
-    '<div class="summary">' +
-    '<div class="card"><div class="label">Outstanding</div>' + totalsHtml(groups.outstanding) +
-      '<div class="count">' + groups.outstanding.length + " invoice" + (groups.outstanding.length === 1 ? "" : "s") + " not yet chased</div></div>" +
-    '<div class="card"><div class="label">Chasing</div>' + totalsHtml(groups.chasing) +
-      '<div class="count">' + groups.chasing.length + " invoice" + (groups.chasing.length === 1 ? "" : "s") + " in the sequence</div></div>" +
-    '<div class="card"><div class="label">Total still owed to you</div>' + totalsHtml(groups.outstanding.concat(groups.chasing)) +
-      '<div class="count">Across ' + owedCount + " open invoice" + (owedCount === 1 ? "" : "s") + "</div></div>" +
-    '<div class="card"><div class="label">Paid</div>' + totalsHtml(groups.paid) +
-      '<div class="count">' + groups.paid.length + " invoice" + (groups.paid.length === 1 ? "" : "s") + " collected</div></div>" +
-    "</div>";
-
-  var chase = chaseTodayItems();
-  var chaseHtml;
-  if (!chase.length) {
-    chaseHtml = '<div class="panel"><h2>Chase today</h2><p class="hint" style="margin:0">Nothing to chase today. Every due nudge has been sent — check back tomorrow.</p></div>';
-  } else {
-    chaseHtml = '<div class="panel"><h2>Chase today</h2><p class="hint">These nudges are due. Send the one that fits — earlier unsent steps for the same invoice are folded into the latest one.</p>' +
-      chase.map(function (item) {
-        var inv = item.inv, od = daysOverdue(inv);
-        return '<div class="chase-item"><div><span class="who">' + esc(inv.clientName) + "</span> " +
-          '<span class="meta">' + esc(fmtMoney(inv.amount, inv.currency)) + " · due " + esc(fmtShort(parseDate(inv.dueDate))) +
-          (od > 0 ? ' · <span class="overdue">' + od + "d overdue</span>" : "") + "<br>Step " + (item.step + 1) + ": " + esc(STEPS[item.step].label) + " (" + esc(STEPS[item.step].when.toLowerCase()) + ")</span></div>" +
-          '<span class="actions">' +
-          '<button class="btn small" data-act="send" data-id="' + inv.id + '" data-step="' + item.step + '"' + (inv.clientEmail ? "" : " disabled title=\"No client email on this invoice\"") + '>Send with my email app</button>' +
-          '<button class="btn secondary small" data-act="copy" data-id="' + inv.id + '" data-step="' + item.step + '">Copy email</button>' +
-          '<button class="btn secondary small" data-act="paid" data-id="' + inv.id + '">Mark paid</button>' +
-          "</span></div>";
-      }).join("") + "</div>";
-  }
-
-  main.innerHTML = summary + chaseHtml +
-    groupTable(groups.outstanding, "Outstanding") +
-    groupTable(groups.chasing, "Chasing") +
-    groupTable(groups.paid, "Paid");
-}
-
-/* ============================== Form ============================== */
-var formPanel = document.getElementById("formPanel");
-function openForm(inv) {
-  editingId = inv ? inv.id : null;
-  document.getElementById("formTitle").textContent = inv ? "Edit invoice" : "Add an invoice";
-  document.getElementById("formError").textContent = "";
-  document.getElementById("fClient").value = inv ? inv.clientName : "";
-  document.getElementById("fEmail").value = inv ? (inv.clientEmail || "") : "";
-  document.getElementById("fAmount").value = inv ? inv.amount : "";
-  document.getElementById("fCurrency").value = inv ? (inv.currency || "USD") : "USD";
-  document.getElementById("fDue").value = inv ? inv.dueDate : "";
-  document.getElementById("fRef").value = inv ? (inv.ref || "") : "";
-  document.getElementById("fLink").value = inv ? (inv.paymentLink || "") : "";
-  document.getElementById("fNotes").value = inv ? (inv.notes || "") : "";
-  document.getElementById("fTone").value = inv ? (inv.tone || "standard") : "standard";
-  formPanel.hidden = false;
-  formPanel.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("fClient").focus();
-}
-function closeForm() { formPanel.hidden = true; editingId = null; }
-document.getElementById("addBtn").addEventListener("click", function () { openForm(null); });
-document.getElementById("cancelForm").addEventListener("click", closeForm);
-document.getElementById("saveInvoice").addEventListener("click", function () {
-  var err = document.getElementById("formError");
-  var client = document.getElementById("fClient").value.trim();
-  var amount = parseFloat(document.getElementById("fAmount").value);
-  var due = document.getElementById("fDue").value;
-  if (!client) { err.textContent = "Please add the client's name."; return; }
-  if (isNaN(amount) || amount < 0) { err.textContent = "Please add a valid amount."; return; }
-  if (!due) { err.textContent = "Please pick the due date."; return; }
-  var data = {
-    clientName: client,
-    clientEmail: document.getElementById("fEmail").value.trim(),
-    amount: Math.round(amount * 100) / 100,
-    currency: (document.getElementById("fCurrency").value.trim() || "USD").toUpperCase(),
-    dueDate: due,
-    ref: document.getElementById("fRef").value.trim(),
-    paymentLink: document.getElementById("fLink").value.trim(),
-    notes: document.getElementById("fNotes").value.trim(),
-    tone: document.getElementById("fTone").value
-  };
-  if (editingId) {
-    var inv = findInv(editingId);
-    Object.keys(data).forEach(function (k) { inv[k] = data[k]; });
-    toast("Invoice updated.");
-  } else {
-    data.id = uid();
-    data.status = "open";
-    data.paidDate = null;
-    data.paused = false;
-    data.sent = {};
-    data.createdAt = new Date().toISOString();
-    invoices.push(data);
-    toast("Invoice added — the chase plan is set.");
-  }
-  closeForm();
-  persist();
-});
-
-/* ============================== CSV import ============================== */
-function parseCSV(text) {
-  var rows = [], row = [], field = "", inQuotes = false;
-  text = text.replace(/^\uFEFF/, "");
-  for (var i = 0; i < text.length; i++) {
-    var c = text[i];
-    if (inQuotes) {
-      if (c === '"') {
-        if (text[i + 1] === '"') { field += '"'; i++; }
-        else inQuotes = false;
-      } else field += c;
-    } else if (c === '"') { inQuotes = true; }
-    else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
-    else if (c === "\r") { /* skip */ }
-    else field += c;
-  }
-  if (field.length || row.length) { row.push(field); rows.push(row); }
-  return rows.filter(function (r) { return r.some(function (c) { return String(c).trim() !== ""; }); });
-}
-function parseCsvDate(s) {
-  s = String(s || "").trim();
-  var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2);
-  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (m) return m[3] + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2);
-  var d = new Date(s);
-  if (!isNaN(d)) return d.toISOString().slice(0, 10);
-  return null;
-}
-document.getElementById("csvFile").addEventListener("change", function (e) {
-  var file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  var reader = new FileReader();
-  reader.onload = function () {
-    var rows = parseCSV(String(reader.result || ""));
-    var report = document.getElementById("importReport");
-    var text = document.getElementById("importText");
-    if (rows.length < 2) {
-      report.hidden = false;
-      text.textContent = "That file doesn't look like a CSV with a header row and at least one invoice row. Expected columns: client, amount, due date, payment link (plus optional email, currency, invoice #, notes).";
-      return;
-    }
-    var headers = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
-    function col() {
-      for (var a = 0; a < arguments.length; a++) {
-        var idx = headers.indexOf(arguments[a]);
-        if (idx >= 0) return idx;
-      }
-      return -1;
-    }
-    var ci = {
-      client: col("client", "client name", "name", "customer"),
-      email: col("email", "client email", "client e-mail", "e-mail"),
-      amount: col("amount", "total", "invoice amount", "value"),
-      due: col("due date", "due", "due_date", "payment due"),
-      link: col("payment link", "payment_link", "link", "url", "payment url"),
-      currency: col("currency", "curr"),
-      ref: col("invoice #", "invoice", "invoice number", "invoice no", "ref", "reference", "#"),
-      notes: col("notes", "note", "description")
-    };
-    var added = 0, skipped = [];
-    for (var r = 1; r < rows.length; r++) {
-      var row = rows[r];
-      function get(idx) { return idx >= 0 ? String(row[idx] || "").trim() : ""; }
-      var client = get(ci.client);
-      var amount = parseFloat(get(ci.amount).replace(/[^0-9.\-]/g, ""));
-      var due = parseCsvDate(get(ci.due));
-      if (!client || isNaN(amount) || !due) { skipped.push(r + 1); continue; }
-      invoices.push({
-        id: uid(),
-        clientName: client,
-        clientEmail: get(ci.email),
-        amount: Math.round(amount * 100) / 100,
-        currency: (get(ci.currency) || "USD").toUpperCase().slice(0, 3),
-        dueDate: due,
-        ref: get(ci.ref),
-        paymentLink: get(ci.link),
-        notes: get(ci.notes),
-        tone: "standard",
-        status: "open",
-        paidDate: null,
-        paused: false,
-        sent: {},
-        createdAt: new Date().toISOString()
-      });
-      added++;
-    }
-    persist();
-    report.hidden = false;
-    text.textContent = added + " invoice" + (added === 1 ? "" : "s") + " imported." +
-      (skipped.length ? " Skipped row" + (skipped.length === 1 ? "" : "s") + " " + skipped.join(", ") + " (missing client, amount, or a readable due date)." : "");
-    report.scrollIntoView({ behavior: "smooth", block: "center" });
-  };
-  reader.readAsText(file);
-});
-document.getElementById("dismissImport").addEventListener("click", function () {
-  document.getElementById("importReport").hidden = true;
-});
-
-/* ============================== Settings & events ============================== */
-var senderInput = document.getElementById("senderName");
-senderInput.value = settings.senderName || "";
-document.getElementById("saveSender").addEventListener("click", function () {
-  settings.senderName = senderInput.value.trim();
-  saveSettings(settings);
-  toast("Saved. Your emails will be signed with this name.");
-});
-
-document.getElementById("mainArea").addEventListener("click", function (e) {
-  var el = e.target.closest("[data-act]");
-  if (!el) return;
-  var act = el.getAttribute("data-act");
-  var id = el.getAttribute("data-id");
-  var step = parseInt(el.getAttribute("data-step") || "-1", 10);
-  if (act === "toggle") {
-    if (e.target.closest("button, select, input, a, label")) return;
-    openDetailId = openDetailId === id ? null : id;
-    render();
-  }
-  else if (act === "send") sendStep(id, step);
-  else if (act === "copy") copyStep(id, step);
-  else if (act === "mark") markSent(id, step);
-  else if (act === "unmark") unmarkSent(id, step);
-  else if (act === "paid") markPaid(id);
-  else if (act === "reopen") reopenInvoice(id);
-  else if (act === "delete") deleteInvoice(id);
-  else if (act === "edit") { var inv = findInv(id); if (inv) openForm(inv); }
-});
-document.getElementById("mainArea").addEventListener("change", function (e) {
-  var el = e.target.closest("[data-act]");
-  if (!el) return;
-  var act = el.getAttribute("data-act");
-  var id = el.getAttribute("data-id");
-  var inv = findInv(id);
-  if (!inv) return;
-  if (act === "pause") { inv.paused = el.checked; persist(); toast(el.checked ? "Chasing paused for " + inv.clientName + "." : "Chasing resumed for " + inv.clientName + "."); }
-  if (act === "tone") { inv.tone = el.value; persist(); toast("Tone set to " + el.value + " for " + inv.clientName + "."); }
-});
-
-document.getElementById("refreshApp").addEventListener("click", function () {
-  toast("Checking for updates…");
-  var done = function () { window.location.reload(); };
-  var jobs = [];
-  if ("serviceWorker" in navigator) {
-    jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
-      return Promise.all(regs.map(function (r) { return r.unregister(); }));
-    }).catch(function () {}));
-  }
-  if (window.caches) {
-    jobs.push(caches.keys().then(function (keys) {
-      return Promise.all(keys.map(function (k) { return caches.delete(k); }));
-    }).catch(function () {}));
-  }
-  Promise.all(jobs).then(done, done);
-});
-
-render();
-
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", function () {
-    navigator.serviceWorker.register("../sw.js", { scope: "../" }).catch(function () {});
-  });
-}
-</script>
+<script src="../js/config.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

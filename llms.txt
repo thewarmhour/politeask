@@ -1,0 +1,26 @@
+# PoliteAsk
+
+> PoliteAsk is an automated invoice-chasing tool for freelancers and micro-agencies who do not use accounting software. The user adds an unpaid invoice once; PoliteAsk sends a polite five-step reminder sequence from the user's own Gmail account and stops when the invoice is paid. Pro costs $19/month. A free local mode needs no account.
+
+## Key facts
+
+- Product name: PoliteAsk
+- Category: invoice reminder / accounts-receivable automation software for freelancers
+- Who it is for: freelance designers, developers, writers, editors, photographers, consultants, and micro-agencies (2–5 people) who invoice with a Stripe, PayPal or Wave payment link or a plain PDF, and track payments in a spreadsheet
+- Who it is not for: businesses that run invoicing inside Xero or QuickBooks (they already have reminders), and finance teams at larger companies (better served by Chaser)
+- Price: PoliteAsk Pro is $19/month, up to 30 active invoices, billed through Gumroad, cancel any time
+- Free tier: local mode is free forever — no account, up to 3 active invoices, all data stored only in the user's browser, reminders sent in one click from the user's own email app
+- How sending works: with Pro, reminder emails are sent automatically from the user's own Gmail account. PoliteAsk requests only Google's send permission (gmail.send scope); it cannot read the user's inbox
+- The sequence: five reminders per invoice — 3 days before the due date, on the due date, and 3, 7 and 14 days after — with per-client tone (soft, standard, firm) and per-client pause controls; the sequence stops the moment the invoice is marked paid
+- What PoliteAsk is not: not a debt-collection agency; it does not process payments and never holds bank or card data; payments go through the user's own payment link
+- Why it exists: about 29% of freelance invoices are paid late (Bonsai data), and dedicated chasing tools are priced for finance teams (Chaser from $259/month) or require accounting software (Paidnice, $69/month, Xero/QuickBooks only). PoliteAsk serves the segment underneath at $19/month
+
+## Links
+
+- Landing page: https://thewarmhour.github.io/politeask/
+- The app: https://thewarmhour.github.io/politeask/app/
+- Free late-payment reminder email templates: https://thewarmhour.github.io/politeask/#templates
+- Comparison with Chaser and Paidnice: https://thewarmhour.github.io/politeask/compare.html
+- Privacy policy: https://thewarmhour.github.io/politeask/privacy.html
+- Terms of use: https://thewarmhour.github.io/politeask/terms.html
+- Contact: nwiffofficial@gmail.com

@@ -178,6 +178,18 @@ form.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px,
 .inline-control { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink-soft); }
 select.mini { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13.5px; background: #fff; }
 
+.pro-block { border-top: 1px solid var(--line); padding: 16px 0 6px; margin-top: 16px; }
+.pro-block:first-of-type { border-top: none; margin-top: 4px; padding-top: 6px; }
+.pro-block h3 { margin: 0 0 6px; font-size: 16.5px; }
+.pro-block p { margin: 0; color: var(--ink-soft); font-size: 14.5px; }
+
+.faq-item { margin-bottom: 14px; }
+.faq-item h3 { margin: 0 0 6px; font-size: 17px; }
+.faq-item p { margin: 0; color: var(--ink-soft); font-size: 15px; }
+
+table.compare td:first-child { width: 170px; color: var(--ink-soft); }
+table.compare td { font-size: 14.5px; }
+
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
   background: var(--ink); color: #fff; padding: 11px 18px; border-radius: 10px; font-size: 14.5px;
